@@ -11,15 +11,15 @@ const arcaAgent = new https.Agent({
 
 app.all("/wsfe/*", (req, res) => {
   const targetPath = req.url.replace(/^\/wsfe/, "") || "/wsfev1/service.asmx";
+  const headers = { ...req.headers };
+  headers["host"] = "servicios1.afip.gov.ar";
+
   const options = {
     hostname: "servicios1.afip.gov.ar",
     port: 443,
     path: targetPath,
     method: req.method,
-    headers: {
-      ...req.headers,
-      host: "servicios1.afip.gov.ar",
-    },
+    headers,
     agent: arcaAgent,
   };
 
@@ -29,16 +29,22 @@ app.all("/wsfe/*", (req, res) => {
   });
 
   proxyReq.on("error", (err) => {
-    res.status(500).send("Error en puente ARCA: " + err.message);
+    if (!res.headersSent) res.status(502).send("Error en puente ARCA: " + err.message);
   });
 
-  if (req.body) {
+  if (typeof req.body === "string" && req.body.length > 0) {
     proxyReq.write(req.body);
   }
   proxyReq.end();
 });
 
 app.get("/ping", (_, res) => res.send("Puente ARCA activo y funcionando"));
+app.get("/", (_, res) => res.send("Puente ARCA activo y funcionando"));
+
+// Evita que el proceso se caiga ante cualquier imprevisto
+process.on("uncaughtException", (err) => {
+  console.error("Excepción atajada en puente:", err.message);
+});
 
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`Puente corriendo en puerto ${port}`));
